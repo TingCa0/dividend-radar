@@ -92,6 +92,18 @@
             </div>
         </div>
 
+        <!-- 📈 핀비즈 바로가기 (핀비즈는 앱 안에 띄울 수 없어서 새 창으로 열림) -->
+        <div class="grid grid-cols-2 gap-1.5 mb-2">
+            <a href="https://finviz.com/map?t=sec" target="_blank" rel="noopener"
+               class="flex items-center justify-center gap-1 py-2 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-300 text-[11px] sm:text-xs font-extrabold hover:bg-slate-800 active:scale-[0.98] transition-all">
+                🗺️ 핀비즈 섹터 지도
+            </a>
+            <a href="https://finviz.com/groups?g=sector&v=210" target="_blank" rel="noopener"
+               class="flex items-center justify-center gap-1 py-2 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-300 text-[11px] sm:text-xs font-extrabold hover:bg-slate-800 active:scale-[0.98] transition-all">
+                📊 섹터별 등락률
+            </a>
+        </div>
+
         <!-- 입력 모드 탭 -->
         <div class="flex bg-slate-900 rounded-lg p-1 mb-2 border border-slate-700">
             <button id="tab-ratio" onclick="setMode('ratio')" class="flex-1 text-[10px] sm:text-xs py-1.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold transition-all">⚖️ 비율</button>
