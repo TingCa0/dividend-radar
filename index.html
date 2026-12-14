@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⚡ TingCa's Dividend Radar</title>
+    <!-- 홈 화면 앱 설정 (아이콘과 manifest는 아래 스크립트가 채움) -->
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#020617">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <meta name="apple-mobile-web-app-title" content="배당레이더">
+    <link rel="icon" id="fav-icon">
+    <link rel="apple-touch-icon" id="apple-icon">
+    <link rel="manifest" id="app-manifest">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        .loading-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+        #main-dashboard { display: none; }
+        input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+        /* 모바일 길게 누르기 시 텍스트 선택 및 클립보드 팝업 차단 */
+        body, div, span, h2, h3, p, button {
+            -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
+            -webkit-touch-callout: none;
+        }
+        input { -webkit-user-select: auto; -moz-user-select: auto; -ms-user-select: auto; user-select: auto; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-start p-2 sm:p-4 selection:bg-emerald-500 selection:text-black">
+
+    <!-- 🔒 로그인 화면 -->
+    <div id="login-screen" style="width: 100%; max-width: 24rem; background-color: rgba(15, 23, 42, 0.95); border-radius: 1.5rem; padding: 2rem 1.5rem; margin-top: 5rem; border: 1px solid #1e293b; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); text-align: center;">
+        <span class="inline-block px-4 py-1 bg-black border border-emerald-500/50 text-emerald-500 text-lg font-extrabold rounded-full uppercase tracking-tighter mb-4">🔒 인증 필요</span>
+        <h2 class="text-sm font-bold text-slate-200 mb-6">배당 스쿼드 시스템 접근 권한을 확인합니다.</h2>
+        <input type="password" id="auth-input" placeholder="암호를 입력하세요" autocapitalize="off" autocorrect="off" spellcheck="false" lang="en"
+            class="w-full p-3 rounded-xl bg-slate-900 border border-slate-700 text-sm text-slate-200 outline-none focus:border-emerald-400 text-center mb-4 font-bold tracking-widest"
+            onkeypress="if(event.key === 'Enter') checkAuth()">
+        <button type="button" onclick="checkAuth()"
+            class="w-full py-3 bg-gradient-to-r from-emerald-400 to-teal-500 text-slate-950 font-extrabold rounded-xl hover:from-emerald-300 hover:to-teal-400 transition-colors">
+            접속하기 🚀
+        </button>
+        <p id="auth-error" class="text-rose-400 text-xs mt-3 hidden font-bold">암호가 일치하지 않습니다.</p>
+    </div>
+
+    <!-- 📊 메인 대시보드 -->
+    <div id="main-dashboard" style="width: 100%; max-width: 44rem; background-color: rgba(15, 23, 42, 0.95); border-radius: 1.5rem; padding: 0.75rem 1rem 1rem 1rem; border: 1px solid #1e293b; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
+
+        <!-- 상단 헤더 -->
+        <div class="grid grid-cols-3 items-center mb-2.5">
+            <div class="flex justify-start">
+                <button onclick="logout()" class="text-[10px] bg-slate-800 text-rose-400 px-2.5 py-1 rounded-md border border-rose-500/50 hover:bg-slate-700 font-bold transition-colors shadow-lg" title="로그아웃">🔒</button>
+            </div>
+            <div class="flex justify-center text-center">
+                <span class="inline-block px-3 py-1 bg-black border border-yellow-500/50 text-yellow-400 text-[11px] sm:text-base font-extrabold rounded-full uppercase tracking-tighter shadow-[0_0_15px_rgba(234,179,8,0.2)] whitespace-nowrap">⚡ TINGCA'S DIVIDEND RADAR</span>
+            </div>
+            <div class="flex justify-end">
+                <button id="api-btn" onclick="refreshData()" class="text-[10px] bg-slate-800 text-emerald-400 px-2.5 py-1 rounded-md border border-emerald-500/50 hover:bg-slate-700 font-bold transition-colors shadow-lg whitespace-nowrap">🔄 갱신</button>
+            </div>
+        </div>
+
+        <!-- 🗞️ 한 줄 브리핑 -->
+        <div class="mb-2 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-yellow-500/30 flex items-center gap-2">
+            <span class="text-[10px] sm:text-xs font-extrabold text-yellow-400 whitespace-nowrap">🗞️ 브리핑</span>
+            <div id="briefing" class="flex-1 min-w-0 text-[10px] sm:text-xs font-bold flex flex-wrap items-center gap-x-1.5 gap-y-0.5"></div>
+            <span id="briefing-time" class="text-[8px] sm:text-[9px] text-slate-500 whitespace-nowrap"></span>
+        </div>
+
+        <!-- 코스피 | 삼성전자 | S&P 500 -->
+        <div class="grid grid-cols-3 gap-1.5 sm:gap-2 mb-2">
+            <div id="kospi-card-container" class="w-full"></div>
+            <div id="samsung-card-container" class="w-full"></div>
+            <div id="sp500-card-container" class="w-full"></div>
+        </div>
+
+        <!-- 🌐 미국장 체크 -->
+        <div class="bg-slate-900/80 border border-slate-700/80 rounded-xl p-2 mb-2">
+            <div class="flex justify-between items-center mb-1">
+                <span class="text-[10px] font-bold text-yellow-400">🌐 미국장 체크 → 한국장 영향</span>
+                <span id="radar-status" class="text-[9px] text-slate-400">대기 중</span>
+            </div>
+            <div id="radar-grid" class="grid grid-cols-4 gap-1"></div>
+            <div class="flex justify-between items-center mt-1.5 px-0.5">
+                <span id="radar-summary" class="text-[9px] font-bold text-slate-300">-</span>
+                <span class="text-[8px] text-slate-500">방향만 합친 참고 지표 · 예측 아님</span>
+            </div>
+        </div>
+
+        <!-- 입력 모드 탭 -->
+        <div class="flex bg-slate-900 rounded-lg p-1 mb-2 border border-slate-700">
+            <button id="tab-ratio" onclick="setMode('ratio')" class="flex-1 text-[10px] sm:text-xs py-1.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold transition-all">⚖️ 비율</button>
+            <button id="tab-shares" onclick="setMode('shares')" class="flex-1 text-[10px] sm:text-xs py-1.5 rounded-md text-slate-400 hover:text-slate-200 transition-all">🔢 수량</button>
+            <button id="tab-amount" onclick="setMode('amount')" class="flex-1 text-[10px] sm:text-xs py-1.5 rounded-md text-slate-400 hover:text-slate-200 transition-all">💰 금액</button>
+            <div class="w-px bg-slate-700 mx-1 my-1"></div>
+            <button id="tab-holdings" onclick="setMode('holdings')" class="flex-1 text-[10px] sm:text-xs py-1.5 rounded-md text-slate-400 hover:text-slate-200 transition-all">📁 내 보유</button>
+        </div>
+
+        <!-- 원/달러 - 원/엔 - 총 투자금액 -->
+        <div class="grid grid-cols-4 gap-1.5 mb-2">
+            <div class="col-span-1 bg-slate-900/60 p-2 rounded-xl border border-slate-700/80 flex flex-col justify-between" title="게이지: 52주 범위 내 위치">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-[10px] text-sky-300 font-bold truncate">🇺🇸 원/달러</span>
+                    <span id="fx-usd-change" class="text-[8px] font-bold text-slate-400">-</span>
+                </div>
+                <div class="relative mb-1">
+                    <input type="text" id="exchange-rate" value="1,400" inputmode="decimal"
+                        class="w-full h-8 p-1 px-1 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-200 outline-none focus:border-sky-300 text-right font-bold"
+                        oninput="formatCurrencyInput(this); updateFxGauge(); calculateDividend()">
+                </div>
+                <div id="fx-usd-bar"></div>
+            </div>
+
+            <div class="col-span-1 bg-slate-900/60 p-2 rounded-xl border border-slate-700/80 flex flex-col justify-between" title="100엔당 원화 · 게이지: 52주 범위 내 위치">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-[10px] text-orange-400 font-bold truncate">🇯🇵 원/100엔</span>
+                    <span id="fx-jpy-change" class="text-[8px] font-bold text-slate-400">-</span>
+                </div>
+                <div class="relative mb-1">
+                    <input type="text" id="exchange-rate-jpy" value="900" inputmode="decimal"
+                        class="w-full h-8 p-1 px-1 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-200 outline-none focus:border-orange-400 text-right font-bold"
+                        oninput="formatCurrencyInput(this); updateFxGauge();">
+                </div>
+                <div id="fx-jpy-bar"></div>
+            </div>
+
+            <div class="col-span-2 bg-slate-900/60 p-2 rounded-xl border border-slate-700/80 flex flex-col justify-between">
+                <div class="flex justify-between items-center mb-1">
+                    <span class="text-[10px] text-emerald-400 font-bold truncate">💰 총 투자금액(원)</span>
+                    <span id="total-amount-label" class="text-[9px] text-emerald-400 font-bold">(직접 입력)</span>
+                </div>
+                <input type="text" id="total-amount" value="100,000,000" inputmode="numeric"
+                    class="w-full h-8 p-1 px-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-slate-200 outline-none focus:border-emerald-400 text-right font-bold"
+                    oninput="formatCurrencyInput(this); calculateDividend()">
+            </div>
+        </div>
+
+        <div class="mb-2.5">
+            <div class="flex justify-between items-end mb-1">
+                <label class="block text-[10px] sm:text-xs text-slate-400 font-semibold">📋 스쿼드 영입 후보 (탭: 선택 · 길게: 정보)</label>
+                <span id="api-status" class="text-[9px] text-slate-500 font-bold">대기 중...</span>
+            </div>
+            <div id="stock-pool" class="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-3"></div>
+        </div>
+
+        <div class="mb-2.5">
+            <label class="block text-[10px] sm:text-xs text-slate-400 font-semibold mb-1" id="formation-label">⚖️ 포메이션 비중 설정</label>
+            <div id="selected-squad" class="space-y-1.5 max-h-48 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- 결과 -->
+        <div class="bg-slate-900 border border-slate-700 rounded-xl p-2.5 shadow-inner space-y-1">
+            <div id="holdings-summary" class="hidden pb-1.5 mb-1 border-b border-slate-700/70 space-y-1">
+                <div class="flex justify-between items-end">
+                    <span class="text-[10px] sm:text-xs font-bold text-slate-400">평가금액 / 매수금액</span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-200"><span id="h-eval">0 원</span> <span class="text-slate-500">/ <span id="h-cost">0 원</span></span></span>
+                </div>
+                <div class="flex justify-between items-end">
+                    <span class="text-[10px] sm:text-xs font-bold text-slate-400">평가손익 (수익률)</span>
+                    <span id="h-pnl" class="text-base sm:text-xl font-extrabold text-slate-400">-</span>
+                </div>
+                <p class="text-[8px] text-slate-500 break-keep">해외 종목의 원화 손익은 매수 단가를 지금 환율로 환산해 계산해요. 매수 당시 환율과의 차이(환차손익)는 빠져 있어요.</p>
+            </div>
+            <div class="flex justify-between items-end">
+                <span class="text-[10px] sm:text-xs font-bold text-slate-400">연간 예상 배당금 (세전)</span>
+                <span id="total-annual" class="text-sm sm:text-lg font-bold text-slate-300">0 원</span>
+            </div>
+            <div class="flex justify-between items-end">
+                <span class="text-[10px] sm:text-xs font-bold text-slate-400">연간 예상 배당금 (세후)</span>
+                <span id="total-annual-net" class="text-base sm:text-xl font-extrabold text-emerald-400">0 원</span>
+            </div>
+            <div class="flex justify-between items-end">
+                <span class="text-[10px] sm:text-xs font-bold text-slate-400">월 평균 수령액 (세후)</span>
+                <span id="total-monthly" class="text-sm sm:text-lg font-bold text-blue-400">0 원</span>
+            </div>
+            <div class="flex justify-between items-end">
+                <span class="text-[10px] sm:text-xs font-bold text-slate-400">포트폴리오 배당률</span>
+                <span id="portfolio-yield" class="text-xs sm:text-sm font-bold text-slate-300">0.00%</span>
+            </div>
+            <div id="tax-warning" class="hidden mt-1.5 p-2 rounded-lg bg-amber-500/10 border border-amber-500/40 text-[10px] text-amber-300 font-bold leading-relaxed break-keep"></div>
+            <p class="text-[8px] text-slate-500 pt-1 break-keep">세후 = 미국 15% 원천징수, 국내 15.4% 기준. 배당률은 최근 12개월 실적 기준이라 앞으로 달라질 수 있어요.</p>
+        </div>
+
+        <!-- 📅 월별 배당 캘린더 -->
+        <div class="mt-2 bg-slate-900 border border-slate-700 rounded-xl p-2.5">
+            <div class="flex justify-between items-center mb-1.5 gap-2">
+                <span class="text-[10px] sm:text-xs font-bold text-slate-400 whitespace-nowrap">📅 월별 배당 <span class="text-slate-500 font-semibold">(세후 · 예상)</span></span>
+                <span id="cal-peak" class="text-[9px] text-slate-500 font-bold truncate"></span>
+            </div>
+            <div id="div-calendar" class="grid grid-cols-12 gap-0.5 sm:gap-1" style="height: 7.5rem;"></div>
+            <p class="text-[8px] text-slate-500 pt-1.5 break-keep">지급월은 최근 지급 패턴으로 예상한 값이에요. 해외 배당은 계좌에 며칠 늦게 들어올 수 있어요. 노란 막대가 이번 달이에요.</p>
+        </div>
+    </div>
+
+    <!-- 종목 정보 팝업 -->
+    <div id="stock-info-modal" onclick="closeStockInfo()" style="position: fixed; inset: 0; background-color: rgba(2, 6, 23, 0.85); backdrop-filter: blur(4px); z-index: 100; display: none; align-items: center; justify-content: center; padding: 1rem; cursor: pointer;">
+        <div style="width: 100%; max-width: 22rem; background-color: #0f172a; border: 1px solid #334155; border-radius: 1.5rem; padding: 1.75rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);">
+            <div class="flex justify-between items-center mb-3">
+                <h3 id="info-ticker" class="text-3xl font-extrabold tracking-tight">TICKER</h3>
+                <span id="info-type" class="px-3 py-1 rounded-md text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700">ETF</span>
+            </div>
+            <div class="mb-2 p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex justify-between items-center">
+                <span class="text-[11px] text-emerald-400 font-bold">📅 배당 주기</span>
+                <span id="info-div-cycle" class="text-xs text-slate-200 font-extrabold"></span>
+            </div>
+            <div id="info-stats" class="grid grid-cols-3 gap-1.5 mb-2"></div>
+            <div class="bg-slate-900/50 p-3.5 rounded-xl border border-slate-700/50 mb-2">
+                <p id="info-desc" class="text-[13px] text-slate-100 leading-relaxed font-semibold" style="word-break: keep-all;"></p>
+            </div>
+            <p class="text-center text-[10px] text-slate-500 mt-3 font-bold tracking-widest animate-pulse">👆 화면 아무 곳이나 터치하여 닫기</p>
+        </div>
+    </div>
+
+    <script>
+        // ⚠️ 이 암호는 소스에서 누구나 볼 수 있어요. 화면 가림용일 뿐 보안 기능이 아닙니다.
+        const _0x1f3b = ['\x64\x69\x76\x69\x64\x65\x6e\x64\x5f\x73\x71\x75\x61\x64\x5f\x61\x75\x74\x68', '\x74\x69\x6e\x67\x63\x61'];
+        const AUTH_KEY = _0x1f3b[0];
+        const CORRECT_ID = _0x1f3b[1];
+        const STATE_KEY = 'dividend_radar_state_v2';
+        const REFRESH_COOLDOWN_MS = 30 * 1000;
+        const TAX_FREE_LIMIT = 20000000; // 금융소득종합과세 기준 (연 2천만원)
+
+        // 시장 지표 (TradingView global 스캐너 심볼)
+        const MARKET_SYMBOLS = {
+            KOSPI: 'KRX:KOSPI', SPX: 'SP:SPX',
+            SOX: 'TVC:SOX', US10Y: 'TVC:US10Y', NQ: 'CME_MINI:NQ1!', DXY: 'TVC:DXY',
+            USDKRW: 'FX_IDC:USDKRW', JPYKRW: 'FX_IDC:JPYKRW'
+        };
+        let market = {};
+        Object.keys(MARKET_SYMBOLS).forEach(k => market[k] = null);
+
+        // 미국장 체크 항목. goodWhenUp: 오르면 한국장에 우호적인지
+        const RADAR_ITEMS = [
+            { key: 'SOX',   label: '반도체(SOX)',  goodWhenUp: true,  unit: 'pct', scale: 3,  neutral: 0.2 },
+            { key: 'NQ',    label: '나스닥100선물', goodWhenUp: true,  unit: 'pct', scale: 2,  neutral: 0.2 },
+            { key: 'US10Y', label: '美국채10년',    goodWhenUp: false, unit: 'bp',  scale: 10, neutral: 2 },
+            { key: 'DXY',   label: '달러인덱스',    goodWhenUp: false, unit: 'pct', scale: 1,  neutral: 0.1 }
+        ];
+
+        // yield: TradingView 수신 실패 시 쓰는 대체값 (최근 12개월, %)
+        let stockDatabase = [
+            { ticker: '삼성전자', tv: 'KRX:005930', currency: 'KRW', type: 'STOCK', yield: 0.9, tax: 0.154, cycle: '분기', divCycle: '분기배당 (3·6·9·12월 말 기준)', desc: '메모리 반도체, 파운드리, 스마트폰을 아우르는 대한민국 대표 기업입니다. 분기마다 배당을 지급하며, 반도체 업황에 따라 실적과 주가 변동이 큰 편입니다. 국내 주식이라 배당소득세 15.4%가 적용됩니다.' },
+            { ticker: 'SCHD', tv: 'AMEX:SCHD', currency: 'USD', type: 'ETF', yield: 3.4, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '재무 건전성과 배당 지속성이 검증된 미국 배당주 약 100개에 투자하는 ETF입니다. 배당을 꾸준히 늘려 온 이력이 강점이며, 성장주 비중이 낮아 강세장에서는 S&P 500보다 덜 오를 수 있습니다.' },
+            { ticker: 'SPY', tv: 'AMEX:SPY', currency: 'USD', type: 'ETF', yield: 1.1, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: 'S&P 500 지수를 추종하는 세계 최대 규모의 ETF입니다. 미국 대형주 500개에 분산 투자하며 시장의 기준점 역할을 합니다. 배당보다는 시장 전체의 성장을 따라가는 성격이 강합니다.' },
+            { ticker: 'QQQ', tv: 'NASDAQ:QQQ', currency: 'USD', type: 'ETF', yield: 0.5, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '나스닥 상장 비금융 대형주 100개에 투자하는 ETF로, 기술주 비중이 높습니다. 배당은 적고 주가 상승을 노리는 성장형 자산이며, 변동성이 S&P 500보다 큽니다.' },
+            { ticker: 'JEPI', tv: 'AMEX:JEPI', currency: 'USD', type: 'ETF', yield: 7.5, tax: 0.15, cycle: '월', divCycle: '월배당 (매월 초 지급)', desc: '저변동성 미국 대형주에 투자하면서 옵션 프리미엄(커버드콜 방식)으로 높은 월분배금을 만드는 액티브 ETF입니다. 대신 강세장에서는 상승분을 일부 포기하게 되고, 분배금은 시장 변동성에 따라 매달 달라집니다.' },
+            { ticker: 'JEPQ', tv: 'NASDAQ:JEPQ', currency: 'USD', type: 'ETF', yield: 10.0, tax: 0.15, cycle: '월', divCycle: '월배당 (매월 초 지급)', desc: '나스닥 100 기반의 커버드콜 방식 월분배 ETF입니다. JEPI보다 기술주 비중이 높아 분배율과 변동성이 모두 큽니다. 높은 분배율은 옵션 프리미엄에서 나오며, 기술주 급등기에는 지수보다 상승폭이 작습니다.' },
+            { ticker: 'VOO', tv: 'AMEX:VOO', currency: 'USD', type: 'ETF', yield: 1.2, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '뱅가드의 S&P 500 추종 ETF입니다. SPY와 거의 같은 움직임이지만 운용 보수(0.03%)가 낮아 장기 적립식 투자에 많이 쓰입니다.' },
+            { ticker: 'TLT', tv: 'NASDAQ:TLT', currency: 'USD', type: 'ETF', yield: 4.3, tax: 0.15, cycle: '월', divCycle: '월배당 (매월 초 지급)', desc: '만기 20년 이상 미국 장기 국채 ETF입니다. 금리가 내리면 가격이 오르고, 금리가 오르면 크게 떨어집니다. 주식과 반대로 움직일 때가 많아 분산용으로 쓰이지만, 항상 그런 것은 아닙니다.' },
+            { ticker: 'SGOV', tv: 'NYSE:SGOV', currency: 'USD', type: 'ETF', yield: 3.8, tax: 0.15, cycle: '월', divCycle: '월배당 (매월 초 지급)', desc: '만기 3개월 이하 미국 초단기 국채 ETF입니다. 가격 변동이 거의 없어 달러 파킹용으로 쓰입니다. 배당률은 미국 단기 금리를 그대로 따라가므로, 금리가 내리면 함께 내려갑니다.' },
+            { ticker: 'NVDA', tv: 'NASDAQ:NVDA', currency: 'USD', type: 'STOCK', yield: 0.03, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: 'AI 가속기(GPU) 시장의 선두 기업 엔비디아입니다. 데이터센터 매출이 실적을 이끌고 있으며, 배당은 상징적인 수준이고 주가 변동성이 매우 큰 성장주입니다.' },
+            { ticker: 'AAPL', tv: 'NASDAQ:AAPL', currency: 'USD', type: 'STOCK', yield: 0.4, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 2·5·8·11월)', desc: '아이폰·맥과 서비스 생태계를 가진 애플입니다. 막대한 현금 창출력으로 대규모 자사주 매입과 꾸준한 배당 인상을 이어오고 있으며, 주주환원의 중심은 배당보다 자사주 매입입니다.' },
+            { ticker: 'MSFT', tv: 'NASDAQ:MSFT', currency: 'USD', type: 'STOCK', yield: 0.8, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 2·5·8·11월)', desc: '클라우드(Azure)와 업무용 소프트웨어, AI 서비스를 주도하는 마이크로소프트입니다. 기업 고객 기반이 탄탄하고 매년 배당을 늘려 온 성장형 배당주입니다.' },
+            { ticker: 'UNH', tv: 'NYSE:UNH', currency: 'USD', type: 'STOCK', yield: 2.5, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '미국 최대 민간 건강보험사이자 헬스케어 서비스 기업 유나이티드헬스입니다. 배당 성장 이력이 길지만, 의료비 증가와 규제 이슈로 최근 주가 변동이 컸습니다.' },
+            { ticker: 'O', tv: 'NYSE:O', currency: 'USD', type: 'STOCK', yield: 5.5, tax: 0.15, cycle: '월', divCycle: '월배당 (매월 중순 지급)', desc: '편의점, 약국, 대형마트 등을 임차인으로 둔 미국 상업용 부동산 리츠 리얼티 인컴입니다. 월배당을 오랫동안 이어 왔고 배당을 꾸준히 올려 왔지만, 리츠 특성상 금리가 오르면 주가가 약해지는 경향이 있습니다.' },
+            { ticker: 'TSLA', tv: 'NASDAQ:TSLA', currency: 'USD', type: 'STOCK', yield: 0, tax: 0.15, cycle: '없음', divCycle: '무배당', desc: '전기차와 에너지 저장, 자율주행, 로봇 사업을 하는 테슬라입니다. 배당을 지급하지 않으며 주가 변동성이 매우 큽니다. 배당 계산에는 0원으로 들어갑니다.' },
+            { ticker: 'TSM', tv: 'NYSE:TSM', currency: 'USD', type: 'STOCK', yield: 1.1, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '세계 최대 반도체 위탁생산(파운드리) 기업 TSMC의 미국 상장 ADR입니다. 첨단 공정에서 압도적 점유율을 갖고 있으며, 대만 원천징수세(21%)가 적용되어 실제 세후 배당은 이 화면보다 조금 적습니다.' },
+            { ticker: 'GOOGL', tv: 'NASDAQ:GOOGL', currency: 'USD', type: 'STOCK', yield: 0.3, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '검색, 유튜브, 클라우드를 보유한 알파벳입니다. 2024년부터 배당 지급을 시작했으며, 배당률은 낮지만 자사주 매입과 함께 주주환원을 늘리고 있습니다.' },
+            { ticker: 'META', tv: 'NASDAQ:META', currency: 'USD', type: 'STOCK', yield: 0.3, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 3·6·9·12월)', desc: '페이스북, 인스타그램, 왓츠앱을 운영하는 메타입니다. 높은 영업이익률을 바탕으로 2024년부터 배당을 시작했으며, AI 인프라 투자 규모가 커서 비용 부담도 함께 지켜봐야 합니다.' },
+            { ticker: 'T', tv: 'NYSE:T', currency: 'USD', type: 'STOCK', yield: 5.0, tax: 0.15, cycle: '분기', divCycle: '분기배당 (배당락 1·4·7·10월)', desc: '미국 대형 통신사 AT&T입니다. 경기 영향이 적고 현금흐름이 안정적인 전통적 고배당주입니다. 다만 2022년 배당을 삭감한 이력이 있고, 배당 성장은 정체돼 있습니다.' }
+        ];
+        // TSM은 대만 21% 원천징수
+        stockDatabase.find(s => s.ticker === 'TSM').tax = 0.21;
+
+        // 배당 지급월 (최근 지급 패턴 기준 예상). 월배당은 1~12월 전부
+        const PAY_MONTHS = {
+            '삼성전자': [4, 5, 8, 11], SCHD: [3, 6, 9, 12], SPY: [1, 4, 7, 10], QQQ: [3, 6, 9, 12], VOO: [3, 6, 9, 12],
+            NVDA: [3, 6, 9, 12], AAPL: [2, 5, 8, 11], MSFT: [3, 6, 9, 12], UNH: [3, 6, 9, 12], TSM: [1, 4, 7, 10],
+            GOOGL: [3, 6, 9, 12], META: [3, 6, 9, 12], T: [2, 5, 8, 11], TSLA: []
+        };
+        stockDatabase.forEach(s => s.pay = s.cycle === '월' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : (PAY_MONTHS[s.ticker] || []));
+        stockDatabase.forEach(s => Object.assign(s, { price: 0, changePct: 0, high52: null, low52: null, divGrowth: null, live: false }));
+
+        const themePresets = [
+            { text: 'text-orange-400', border: 'border-orange-400', focus: 'focus:border-orange-400', glow: 'shadow-[0_0_10px_rgba(251,146,60,0.25)]', bg: 'bg-orange-500/10' },
+            { text: 'text-yellow-400', border: 'border-yellow-400', focus: 'focus:border-yellow-400', glow: 'shadow-[0_0_10px_rgba(250,204,21,0.25)]', bg: 'bg-yellow-500/10' },
+            { text: 'text-emerald-400', border: 'border-emerald-400', focus: 'focus:border-emerald-400', glow: 'shadow-[0_0_10px_rgba(52,211,153,0.25)]', bg: 'bg-emerald-500/10' },
+            { text: 'text-sky-300', border: 'border-sky-300', focus: 'focus:border-sky-300', glow: 'shadow-[0_0_10px_rgba(125,211,252,0.25)]', bg: 'bg-sky-500/10' },
+            { text: 'text-pink-400', border: 'border-pink-400', focus: 'focus:border-pink-400', glow: 'shadow-[0_0_10px_rgba(244,114,182,0.25)]', bg: 'bg-pink-500/10' }
+        ];
+
+        // 시뮬레이션(비율·수량·금액)과 내 보유는 종목 선택을 따로 가짐
+        const MODES = ['ratio', 'shares', 'amount', 'holdings'];
+        const groupOf = m => m === 'holdings' ? 'holdings' : 'sim';
+        let selections = { sim: [], holdings: [] };
+        let selectedStocks = selections.sim;
+        let currentMode = 'ratio';
+        let inputStates = { ratio: {}, shares: {}, amount: {}, holdings: {} };
+        let lastRefresh = 0;
+        let lastUpdated = '';
+        let ratioTotal = '100,000,000'; // 비율 모드의 총 투자금액 (다른 모드 합산값에 덮이지 않게 따로 보관)
+        let radarTone = null;
+        let portfolioView = { monthlyNet: 0, monthly: Array(12).fill(0), pnl: null, pnlPct: null };
+
+        // ---------- 공통 유틸 ----------
+        function formatNumber(num) {
+            if (num === '' || isNaN(num)) return '';
+            return Number(num).toLocaleString('ko-KR');
+        }
+        function parseNumber(str) {
+            if (!str) return 0;
+            return parseFloat(str.toString().replace(/,/g, '')) || 0;
+        }
+        function formatCurrencyInput(input) {
+            let val = input.value.replace(/[^0-9.]/g, '');
+            if (val) {
+                let parts = val.split('.');
+                parts[0] = Number(parts[0]).toLocaleString('ko-KR');
+                input.value = parts.slice(0, 2).join('.');
+            } else {
+                input.value = '';
+            }
+        }
+        const upDownColor = v => v > 0 ? 'text-rose-400' : (v < 0 ? 'text-blue-400' : 'text-slate-400');
+        const signed = (v, d = 2) => (v > 0 ? '+' : '') + v.toFixed(d);
+        const won = v => Math.round(v).toLocaleString('ko-KR') + ' 원';
+        // 짧은 금액 표기: 1.23억 / 32만 / 5,000원
+        const man = v => {
+            const a = Math.abs(v), s = v < 0 ? '-' : '';
+            if (a >= 1e8) return s + (a / 1e8).toFixed(2) + '억';
+            if (a >= 1e4) return s + Math.round(a / 1e4).toLocaleString('ko-KR') + '만';
+            return s + Math.round(a).toLocaleString('ko-KR') + '원';
+        };
+
+        // 가운데 기준 좌(하락·파랑)/우(상승·빨강) 막대
+        function barHTML(value, scale, h = 'h-1') {
+            const w = Math.min(50, (Math.abs(value) / scale) * 50) * 2; // 반쪽 안에서의 %
+            const left = value < 0 ? w : 0, right = value > 0 ? w : 0;
+            return `<div class="w-full bg-slate-700/80 rounded-full ${h} flex items-center relative overflow-hidden">
+                <div class="absolute left-1/2 top-0 bottom-0 w-px bg-slate-400 z-10 -translate-x-1/2"></div>
+                <div class="w-1/2 h-full flex justify-end"><div class="bg-blue-500 h-full rounded-l-full" style="width:${left}%"></div></div>
+                <div class="w-1/2 h-full flex justify-start"><div class="bg-rose-500 h-full rounded-r-full" style="width:${right}%"></div></div>
+            </div>`;
+        }
+        // 52주 범위 위치를 -1..+1 로 (가운데 = 0)
+        function rangePos(price, low, high) {
+            if (!price || !low || !high || high <= low) return 0;
+            const p = Math.max(0, Math.min(1, (price - low) / (high - low)));
+            return (p - 0.5) * 2;
+        }
+
+        // ---------- 상태 저장 ----------
+        function saveState() {
+            try {
+                selections[groupOf(currentMode)] = selectedStocks;
+                localStorage.setItem(STATE_KEY, JSON.stringify({
+                    selections, currentMode, inputStates,
+                    totalAmount: currentMode === 'ratio' ? document.getElementById('total-amount').value : ratioTotal
+                }));
+            } catch (e) { /* 저장 실패는 무시 */ }
+        }
+        function loadState() {
+            try {
+                const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+                if (!s) return;
+                const valid = new Set(stockDatabase.map(x => x.ticker));
+                const clean = arr => (arr || []).filter(t => valid.has(t));
+                selections = s.selections
+                    ? { sim: clean(s.selections.sim), holdings: clean(s.selections.holdings) }
+                    : { sim: clean(s.selectedStocks), holdings: [] }; // 이전 저장 형식
+                inputStates = Object.assign({ ratio: {}, shares: {}, amount: {}, holdings: {} }, s.inputStates || {});
+                currentMode = MODES.includes(s.currentMode) ? s.currentMode : 'ratio';
+                selectedStocks = selections[groupOf(currentMode)];
+                if (s.totalAmount) ratioTotal = s.totalAmount;
+            } catch (e) { /* 손상된 값은 무시 */ }
+        }
+
+        // ---------- 환율 ----------
+        function fxRow(kind) {
+            // kind: 'usd' | 'jpy' (jpy는 100엔 기준)
+            const m = kind === 'usd' ? market.USDKRW : market.JPYKRW;
+            const mult = kind === 'usd' ? 1 : 100;
+            if (!m) return null;
+            return { prevClose: (m.price - m.changeAbs) * mult, low: m.low52 * mult, high: m.high52 * mult };
+        }
+        function updateFxGauge() {
+            [['usd', 'exchange-rate'], ['jpy', 'exchange-rate-jpy']].forEach(([kind, inputId]) => {
+                const val = parseNumber(document.getElementById(inputId).value);
+                const info = fxRow(kind);
+                const chgEl = document.getElementById(`fx-${kind}-change`);
+                const barEl = document.getElementById(`fx-${kind}-bar`);
+                if (!info || !val) {
+                    chgEl.innerText = '-';
+                    chgEl.className = 'text-[8px] font-bold text-slate-400';
+                    barEl.innerHTML = barHTML(0, 1);
+                    return;
+                }
+                const chg = info.prevClose ? ((val - info.prevClose) / info.prevClose) * 100 : 0;
+                chgEl.innerText = signed(chg) + '%';
+                chgEl.className = `text-[8px] font-bold ${upDownColor(chg)}`;
+                barEl.innerHTML = barHTML(rangePos(val, info.low, info.high), 1);
+            });
+        }
+
+        // ---------- 종목 정보 팝업 ----------
+        function openStockInfo(stock) {
+            document.getElementById('info-ticker').innerText = stock.ticker;
+            document.getElementById('info-type').innerText = stock.type;
+            document.getElementById('info-div-cycle').innerText = stock.divCycle;
+            document.getElementById('info-desc').innerText = stock.desc;
+            const tColor = stock.type === 'ETF' ? 'text-orange-400' : 'text-sky-300';
+            document.getElementById('info-ticker').className = `text-3xl font-extrabold tracking-tight ${tColor}`;
+
+            const pos = (stock.price && stock.low52 && stock.high52 && stock.high52 > stock.low52)
+                ? Math.round(((stock.price - stock.low52) / (stock.high52 - stock.low52)) * 100) + '%' : '-';
+            const stat = (label, value, cls = 'text-slate-100') => `
+                <div class="bg-slate-900/60 border border-slate-700/60 rounded-lg p-1.5 text-center">
+                    <div class="text-[9px] text-slate-400 font-bold">${label}</div>
+                    <div class="text-xs font-extrabold ${cls}">${value}</div>
+                </div>`;
+            document.getElementById('info-stats').innerHTML =
+                stat('배당률', stock.yield.toFixed(2) + '%', 'text-emerald-400') +
+                stat('52주 위치', pos) +
+                stat('배당성장(전년)', stock.divGrowth == null ? '-' : signed(stock.divGrowth, 1) + '%', upDownColor(stock.divGrowth || 0));
+            document.getElementById('stock-info-modal').style.display = 'flex';
+        }
+        function closeStockInfo() {
+            document.getElementById('stock-info-modal').style.display = 'none';
+        }
+
+        // 탭 = 선택, 길게 누르기 = 정보
+        function attachPress(btn, stock) {
+            let isLongPress = false, pressTimer;
+            const startPress = () => {
+                isLongPress = false;
+                pressTimer = setTimeout(() => {
+                    isLongPress = true;
+                    openStockInfo(stock);
+                    if (navigator.vibrate) navigator.vibrate(50);
+                }, 400);
+            };
+            const cancelPress = () => clearTimeout(pressTimer);
+            const endPress = (e) => {
+                clearTimeout(pressTimer);
+                if (!isLongPress) toggleStock(stock.ticker);
+                if (e.type === 'touchend') e.preventDefault();
+            };
+            btn.addEventListener('mousedown', e => { if (e.button === 0) startPress(); });
+            btn.addEventListener('mouseup', e => { if (e.button === 0) endPress(e); });
+            btn.addEventListener('mouseleave', cancelPress);
+            btn.addEventListener('touchstart', startPress, { passive: true });
+            btn.addEventListener('touchend', endPress);
+            btn.addEventListener('touchmove', cancelPress);
+            btn.addEventListener('contextmenu', e => { e.preventDefault(); return false; });
+        }
+
+        // ---------- 입력 모드 ----------
+        function saveCurrentInputs() {
+            selectedStocks.forEach(ticker => {
+                if (currentMode === 'holdings') {
+                    const q = document.getElementById(`qty-${ticker}`), a = document.getElementById(`avg-${ticker}`);
+                    if (q && a) inputStates.holdings[ticker] = { qty: q.value, avg: a.value };
+                    return;
+                }
+                const el = document.getElementById(`val-${ticker}`);
+                if (el) inputStates[currentMode][ticker] = el.value;
+            });
+        }
+        function setMode(mode) {
+            saveCurrentInputs();
+            selections[groupOf(currentMode)] = selectedStocks;
+            if (currentMode === 'ratio') ratioTotal = document.getElementById('total-amount').value;
+            currentMode = mode;
+            selectedStocks = selections[groupOf(mode)];
+            if (mode === 'ratio') document.getElementById('total-amount').value = ratioTotal;
+            MODES.forEach(m => {
+                document.getElementById(`tab-${m}`).className = m === mode
+                    ? 'flex-1 text-[10px] sm:text-xs py-1.5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold transition-all'
+                    : 'flex-1 text-[10px] sm:text-xs py-1.5 rounded-md text-slate-400 hover:text-slate-200 transition-all';
+            });
+            const totalInput = document.getElementById('total-amount');
+            const totalLabel = document.getElementById('total-amount-label');
+            const formLabel = document.getElementById('formation-label');
+            if (mode === 'ratio') {
+                totalInput.readOnly = false;
+                totalInput.classList.remove('bg-slate-800', 'text-slate-500');
+                totalInput.classList.add('bg-slate-950', 'text-slate-200');
+                totalLabel.innerText = '(직접 입력)';
+                totalLabel.className = 'text-[9px] text-emerald-400 font-bold';
+                formLabel.innerText = '⚖️ 포메이션 비중 설정 (비율)';
+            } else {
+                totalInput.readOnly = true;
+                totalInput.classList.remove('bg-slate-950', 'text-slate-200');
+                totalInput.classList.add('bg-slate-800', 'text-slate-500');
+                totalLabel.innerText = mode === 'holdings' ? '(평가금액)' : '(자동 합산됨)';
+                totalLabel.className = 'text-[9px] text-rose-400 font-bold';
+                formLabel.innerText = mode === 'shares' ? '🔢 매수 수량 설정 (주)'
+                    : (mode === 'amount' ? '💰 개별 금액 설정 (원)' : '📁 내 보유 종목 (수량 · 평균 매수 단가)');
+            }
+            renderStockPool();
+            renderSelectedSquad();
+            calculateDividend();
+        }
+
+        // ---------- 로그인 ----------
+        function showDashboard() {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('main-dashboard').style.display = 'block';
+            refreshData(true);
+        }
+        function checkExistingAuth() {
+            if (localStorage.getItem(AUTH_KEY) === 'true') showDashboard();
+        }
+        function checkAuth() {
+            const errorMsg = document.getElementById('auth-error');
+            if (document.getElementById('auth-input').value.trim().toLowerCase() === CORRECT_ID) {
+                localStorage.setItem(AUTH_KEY, 'true');
+                errorMsg.classList.add('hidden');
+                showDashboard();
+            } else {
+                errorMsg.classList.remove('hidden');
+            }
+        }
+        function logout() {
+            localStorage.removeItem(AUTH_KEY);
+            location.reload();
+        }
+
+        // ---------- 상단 카드 ----------
+        function indexCard(label, labelColor, m, unitSuffix = '') {
+            const pct = m ? m.changePct : 0;
+            const price = m && m.price ? m.price.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '-';
+            return `<div class="p-2 rounded-xl border bg-slate-900 border-slate-700 flex flex-col text-left">
+                <div class="flex justify-between items-center w-full mb-1">
+                    <span class="font-bold text-xs ${labelColor}">${label}</span>
+                    <span class="text-[9px] font-bold ${upDownColor(pct)}">${m ? signed(pct) + '%' : '-'}</span>
+                </div>
+                <div class="text-xs sm:text-sm font-extrabold text-slate-100 mb-1">${price}${unitSuffix}</div>
+                ${barHTML(pct, 3, 'h-1.5')}
+            </div>`;
+        }
+
+        function renderStockPool() {
+            document.getElementById('kospi-card-container').innerHTML = indexCard('KOSPI', 'text-sky-300', market.KOSPI);
+            document.getElementById('sp500-card-container').innerHTML = indexCard('S&P 500', 'text-orange-400', market.SPX);
+
+            // 삼성전자 카드
+            const sam = stockDatabase.find(s => s.ticker === '삼성전자');
+            const samSel = selectedStocks.includes(sam.ticker);
+            const ts = themePresets[3];
+            const samBg = samSel ? `${ts.bg} border-[1.5px] ${ts.border} ${ts.glow}` : 'bg-slate-900 border border-slate-700 hover:bg-slate-800';
+            const samContainer = document.getElementById('samsung-card-container');
+            samContainer.innerHTML = `
+                <button class="w-full p-2 rounded-xl border flex flex-col text-left transition-all duration-200 cursor-pointer ${samBg}">
+                    <div class="flex justify-between items-center w-full mb-1">
+                        <span class="font-bold text-xs ${samSel ? ts.text : 'text-slate-200'}">삼성전자</span>
+                        <span class="text-[9px] font-bold ${upDownColor(sam.changePct)}">${sam.live ? signed(sam.changePct) + '%' : '-'}</span>
+                    </div>
+                    <div class="text-xs sm:text-sm font-extrabold text-slate-100 mb-1">${sam.price ? sam.price.toLocaleString('ko-KR') + '원' : '-'}</div>
+                    ${barHTML(sam.changePct, 5, 'h-1.5')}
+                </button>`;
+            attachPress(samContainer.firstElementChild, sam);
+
+            // 해외 종목 풀
+            const pool = document.getElementById('stock-pool');
+            pool.innerHTML = '';
+            stockDatabase.filter(s => s.ticker !== '삼성전자').forEach(stock => {
+                const isSelected = selectedStocks.includes(stock.ticker);
+                const t = stock.type === 'ETF' ? themePresets[0] : themePresets[3];
+                const bgClass = isSelected ? `${t.bg} border-[1.5px] ${t.border} ${t.glow}` : 'bg-slate-900 border border-slate-700 hover:bg-slate-800';
+                const cycleCls = stock.cycle === '월' ? 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
+                    : (stock.cycle === '분기' ? 'text-slate-300 bg-slate-500/10 border-slate-500/20' : 'text-slate-500 bg-slate-800 border-slate-700');
+
+                const btn = document.createElement('button');
+                btn.className = `p-1.5 sm:p-2 rounded-xl border flex flex-col text-left transition-all duration-200 cursor-pointer ${bgClass}`;
+                btn.innerHTML = `
+                    <div class="flex justify-between items-center w-full mb-0.5 sm:mb-1 gap-1">
+                        <span class="font-bold text-[10px] sm:text-xs ${isSelected ? t.text : 'text-slate-200'}">${stock.ticker}</span>
+                        <span class="text-[8px] sm:text-[9px] font-extrabold px-1 rounded border ${cycleCls}">${stock.cycle}</span>
+                        <span class="text-[8px] sm:text-[9px] font-bold ${upDownColor(stock.changePct)} ml-auto">${stock.live ? signed(stock.changePct) + '%' : '-'}</span>
+                    </div>
+                    <div class="flex items-end gap-1 mb-1 sm:mb-1.5">
+                        <span class="text-[11px] sm:text-sm font-extrabold text-slate-100">${stock.price ? '$' + stock.price.toFixed(2) : '-'}</span>
+                        <span class="text-[7px] sm:text-[9px] text-slate-300 mb-0.5 ml-auto">배당 ${stock.yield.toFixed(2)}%</span>
+                    </div>
+                    ${barHTML(stock.changePct, 5, 'h-1 sm:h-1.5')}`;
+                attachPress(btn, stock);
+                pool.appendChild(btn);
+            });
+        }
+
+        // ---------- 미국장 체크 ----------
+        function renderRadar() {
+            let good = 0, bad = 0, flat = 0, have = 0;
+            document.getElementById('radar-grid').innerHTML = RADAR_ITEMS.map(item => {
+                const m = market[item.key];
+                let priceTxt = '-', chgTxt = '-', chgVal = 0;
+                if (m) {
+                    have++;
+                    if (item.unit === 'bp') {
+                        chgVal = m.changeAbs * 100;
+                        priceTxt = m.price.toFixed(3) + '%';
+                        chgTxt = signed(chgVal, 1) + 'bp';
+                    } else {
+                        chgVal = m.changePct;
+                        priceTxt = m.price.toLocaleString('ko-KR', { maximumFractionDigits: item.key === 'DXY' ? 2 : 1 });
+                        chgTxt = signed(chgVal) + '%';
+                    }
+                    if (Math.abs(chgVal) < item.neutral) flat++;
+                    else if ((chgVal > 0) === item.goodWhenUp) good++;
+                    else bad++;
+                }
+                const effect = !m ? '' : (Math.abs(chgVal) < item.neutral ? '<span class="text-slate-500">중립</span>'
+                    : ((chgVal > 0) === item.goodWhenUp ? '<span class="text-rose-400">우호</span>' : '<span class="text-blue-400">부담</span>'));
+                return `<div class="bg-slate-950 p-1.5 rounded-lg border border-slate-800 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-0.5 gap-1">
+                        <span class="text-[9px] text-slate-400 font-bold truncate">${item.label}</span>
+                        <span class="text-[8px] font-bold">${effect}</span>
+                    </div>
+                    <div class="flex justify-between items-end mb-1 gap-1">
+                        <span class="text-[10px] sm:text-xs font-extrabold text-slate-100 truncate">${priceTxt}</span>
+                        <span class="text-[8px] font-bold ${upDownColor(chgVal)} whitespace-nowrap">${chgTxt}</span>
+                    </div>
+                    ${barHTML(chgVal, item.scale)}
+                </div>`;
+            }).join('');
+
+            const sumEl = document.getElementById('radar-summary');
+            if (!have) { sumEl.innerText = '-'; return; }
+            const tone = good > bad ? '🔴 우호 우세' : (bad > good ? '🔵 부담 우세' : '⚪ 혼조');
+            sumEl.innerHTML = `${tone} <span class="text-slate-500 font-semibold">(우호 ${good} · 부담 ${bad} · 중립 ${flat})</span>`;
+            radarTone = {
+                text: `미국장 ${good > bad ? '우호' : (bad > good ? '부담' : '혼조')} ${good}:${bad}`,
+                cls: good > bad ? 'text-rose-400' : (bad > good ? 'text-blue-400' : 'text-slate-300')
+            };
+            renderBriefing();
+        }
+
+        // ---------- 선택 / 입력 ----------
+        function toggleStock(ticker) {
+            saveCurrentInputs();
+            if (selectedStocks.includes(ticker)) selectedStocks = selectedStocks.filter(t => t !== ticker);
+            else selectedStocks.push(ticker);
+            selections[groupOf(currentMode)] = selectedStocks;
+            renderStockPool(); renderSelectedSquad(); calculateDividend();
+        }
+
+        function renderSelectedSquad() {
+            const container = document.getElementById('selected-squad');
+            if (selectedStocks.length === 0) {
+                const msg = currentMode === 'holdings'
+                    ? '위에서 내가 가진 종목을 눌러 추가하고 수량과 평균 매수 단가를 입력하세요.'
+                    : '위에서 선수를 영입(클릭)해주세요.';
+                container.innerHTML = `<div class="text-slate-500 text-[10px] sm:text-xs text-center py-2 bg-slate-900/30 rounded-lg border border-slate-800 border-dashed">${msg}</div>`;
+                return;
+            }
+            container.innerHTML = '';
+            selectedStocks.forEach(ticker => {
+                const stock = stockDatabase.find(s => s.ticker === ticker);
+                const t = stock.type === 'ETF' ? themePresets[0] : themePresets[3];
+                if (currentMode === 'holdings') { container.appendChild(holdingRow(stock, t)); return; }
+                let savedVal = inputStates[currentMode][ticker] || (currentMode === 'ratio' ? 1 : '');
+                if (currentMode !== 'ratio' && savedVal) savedVal = formatNumber(parseNumber(savedVal));
+                const placeholder = currentMode === 'ratio' ? '비율' : (currentMode === 'shares' ? '주식 수' : '금액(원)');
+
+                const row = document.createElement('div');
+                row.className = 'flex items-center gap-2 sm:gap-3 bg-slate-900/50 p-2 rounded-lg border border-slate-700/50';
+                row.innerHTML = `
+                    <div class="w-12 sm:w-16 font-bold text-[10px] sm:text-sm ${t.text}">${stock.ticker}</div>
+                    <div class="w-10 sm:w-16 text-[8px] sm:text-[10px] text-slate-400 text-center">
+                        <div>${stock.yield.toFixed(2)}%</div>
+                        <div id="weight-${stock.ticker}" class="text-slate-500">-</div>
+                    </div>
+                    <div class="flex-1">
+                        <input type="text" id="val-${stock.ticker}" value="${savedVal}" inputmode="decimal"
+                            class="w-full p-1.5 sm:p-2 bg-slate-950 border border-slate-700 rounded-md text-[10px] sm:text-xs text-center text-white outline-none ${t.focus}"
+                            placeholder="${placeholder}"
+                            oninput="${currentMode === 'ratio' ? '' : 'formatCurrencyInput(this);'} calculateDividend()">
+                    </div>
+                    <div class="w-24 sm:w-28 text-right text-[8px] sm:text-[10px] text-slate-400 font-semibold flex flex-col justify-center">
+                        <span id="alloc-${stock.ticker}">0 원</span>
+                        <span id="div-${stock.ticker}" class="text-blue-300">세후 0 원</span>
+                    </div>
+                    <button onclick="toggleStock('${stock.ticker}')" class="text-slate-500 hover:text-rose-400 text-xs px-1" title="빼기">✕</button>`;
+                container.appendChild(row);
+            });
+        }
+
+        // 내 보유 입력 줄: 수량 + 평균 매수 단가
+        function holdingRow(stock, t) {
+            const h = inputStates.holdings[stock.ticker] || {};
+            const fmt = v => v ? formatNumber(parseNumber(v)) : '';
+            const unit = stock.currency === 'KRW' ? '원' : '$';
+            const inCls = `w-full p-1.5 sm:p-2 bg-slate-950 border border-slate-700 rounded-md text-[10px] sm:text-xs text-center text-white outline-none ${t.focus}`;
+            const row = document.createElement('div');
+            row.className = 'flex items-center gap-1.5 sm:gap-2 bg-slate-900/50 p-2 rounded-lg border border-slate-700/50';
+            row.innerHTML = `
+                <div class="w-12 sm:w-16 font-bold text-[10px] sm:text-sm ${t.text}">${stock.ticker}
+                    <div id="weight-${stock.ticker}" class="text-[8px] sm:text-[10px] text-slate-500 font-semibold">-</div>
+                </div>
+                <div class="flex-1 grid grid-cols-2 gap-1">
+                    <input type="text" id="qty-${stock.ticker}" value="${fmt(h.qty)}" inputmode="decimal" placeholder="수량"
+                        class="${inCls}" oninput="formatCurrencyInput(this); calculateDividend()">
+                    <input type="text" id="avg-${stock.ticker}" value="${fmt(h.avg)}" inputmode="decimal" placeholder="평단(${unit})"
+                        class="${inCls}" oninput="formatCurrencyInput(this); calculateDividend()">
+                </div>
+                <div class="w-24 sm:w-28 text-right text-[8px] sm:text-[10px] text-slate-400 font-semibold flex flex-col justify-center leading-tight">
+                    <span id="alloc-${stock.ticker}">0 원</span>
+                    <span id="pnl-${stock.ticker}" class="text-slate-500">-</span>
+                    <span id="div-${stock.ticker}" class="text-blue-300">세후 0 원</span>
+                </div>
+                <button onclick="toggleStock('${stock.ticker}')" class="text-slate-500 hover:text-rose-400 text-xs px-1" title="빼기">✕</button>`;
+            return row;
+        }
+
+        function setHoldingsSummary(ev, cs, pnl = null, pct = null) {
+            document.getElementById('h-eval').innerText = won(ev);
+            document.getElementById('h-cost').innerText = won(cs);
+            const el = document.getElementById('h-pnl');
+            if (pnl == null) {
+                el.innerText = '-';
+                el.className = 'text-base sm:text-xl font-extrabold text-slate-400';
+                return;
+            }
+            el.innerText = (pnl > 0 ? '+' : '') + won(pnl) + ` (${signed(pct)}%)`;
+            el.className = `text-base sm:text-xl font-extrabold ${upDownColor(pnl)}`;
+        }
+
+        // ---------- 월별 캘린더 / 브리핑 ----------
+        function renderCalendar() {
+            const data = portfolioView.monthly;
+            const max = Math.max(...data, 0);
+            const nowM = new Date().getMonth();
+            document.getElementById('div-calendar').innerHTML = data.map((v, i) => {
+                const h = max > 0 ? (v > 0 ? Math.max(4, v / max * 100) : 0) : 0;
+                const cur = i === nowM;
+                return `<div class="flex flex-col items-center h-full min-w-0">
+                    <span class="text-[7px] sm:text-[9px] font-bold ${v > 0 ? 'text-emerald-300' : 'text-slate-600'} whitespace-nowrap">${v > 0 ? man(v) : '-'}</span>
+                    <div class="flex-1 w-full flex items-end py-0.5"><div class="w-full rounded-t ${cur ? 'bg-yellow-400' : 'bg-emerald-500/80'}" style="height:${h}%"></div></div>
+                    <span class="text-[8px] sm:text-[10px] font-bold ${cur ? 'text-yellow-400' : 'text-slate-400'}">${i + 1}월</span>
+                </div>`;
+            }).join('');
+            const peak = document.getElementById('cal-peak');
+            if (max > 0) {
+                const lo = Math.min(...data);
+                peak.innerText = `많은 달 ${data.indexOf(max) + 1}월 ${man(max)} · 적은 달 ${data.indexOf(lo) + 1}월 ${man(lo)}`;
+            } else {
+                peak.innerText = '종목을 고르면 나와요';
+            }
+        }
+
+        function renderBriefing() {
+            const el = document.getElementById('briefing');
+            const parts = [];
+            if (radarTone) parts.push(`<span class="${radarTone.cls}">${radarTone.text}</span>`);
+            const usd = market.USDKRW;
+            if (usd) parts.push(`<span class="text-sky-300">$ ${usd.price.toLocaleString('ko-KR', { maximumFractionDigits: 1 })} <span class="${upDownColor(usd.changePct)}">${signed(usd.changePct)}%</span></span>`);
+            if (portfolioView.monthlyNet > 0) {
+                const label = currentMode === 'holdings' ? '내 보유' : '시뮬';
+                parts.push(`<span class="text-slate-300">${label} 월 세후 <span class="text-emerald-400">${man(portfolioView.monthlyNet)}</span></span>`);
+                const next = (new Date().getMonth() + 1) % 12;
+                parts.push(`<span class="text-slate-400">${next + 1}월 예정 ${man(portfolioView.monthly[next])}</span>`);
+            }
+            if (portfolioView.pnl != null) parts.push(`<span class="${upDownColor(portfolioView.pnl)}">손익 ${signed(portfolioView.pnlPct, 1)}%</span>`);
+            el.innerHTML = parts.length
+                ? parts.join('<span class="text-slate-600">·</span>')
+                : '<span class="text-slate-500">갱신하면 오늘 요약이 여기 나와요</span>';
+            document.getElementById('briefing-time').innerText = lastUpdated ? lastUpdated + ' 기준' : '';
+        }
+
+        // ---------- 배당 계산 ----------
+        function calculateDividend() {
+            const annualEl = document.getElementById('total-annual');
+            const netEl = document.getElementById('total-annual-net');
+            const monthlyEl = document.getElementById('total-monthly');
+            const yieldEl = document.getElementById('portfolio-yield');
+            const warnEl = document.getElementById('tax-warning');
+
+            if (selectedStocks.length === 0) {
+                annualEl.innerText = netEl.innerText = monthlyEl.innerText = '0 원';
+                yieldEl.innerText = '0.00%';
+                warnEl.classList.add('hidden');
+                if (currentMode !== 'ratio') document.getElementById('total-amount').value = 0;
+                document.getElementById('holdings-summary').classList.toggle('hidden', currentMode !== 'holdings');
+                setHoldingsSummary(0, 0);
+                portfolioView = { monthlyNet: 0, monthly: Array(12).fill(0), pnl: null, pnlPct: null };
+                renderCalendar();
+                renderBriefing();
+                saveState();
+                return;
+            }
+
+            const exRate = parseNumber(document.getElementById('exchange-rate').value) || 1400;
+            const alloc = {};
+            const missingPrice = [];
+            const cost = {};
+
+            if (currentMode === 'ratio') {
+                const totalAmount = parseNumber(document.getElementById('total-amount').value);
+                const ratios = {};
+                let totalRatio = 0;
+                selectedStocks.forEach(tk => { ratios[tk] = parseNumber(document.getElementById(`val-${tk}`).value); totalRatio += ratios[tk]; });
+                selectedStocks.forEach(tk => { alloc[tk] = totalRatio > 0 ? totalAmount * ratios[tk] / totalRatio : 0; });
+            } else if (currentMode === 'shares') {
+                selectedStocks.forEach(tk => {
+                    const stock = stockDatabase.find(s => s.ticker === tk);
+                    const shares = parseNumber(document.getElementById(`val-${tk}`).value);
+                    if (shares > 0 && !stock.price) missingPrice.push(tk);
+                    alloc[tk] = shares * (stock.price || 0) * (stock.currency === 'KRW' ? 1 : exRate);
+                });
+            } else if (currentMode === 'amount') {
+                selectedStocks.forEach(tk => { alloc[tk] = parseNumber(document.getElementById(`val-${tk}`).value); });
+            } else {
+                // 내 보유: 평가금액 = 수량 × 현재가, 매수금액 = 수량 × 평단 (해외는 지금 환율로 환산)
+                selectedStocks.forEach(tk => {
+                    const stock = stockDatabase.find(s => s.ticker === tk);
+                    const qty = parseNumber(document.getElementById(`qty-${tk}`).value);
+                    const avg = parseNumber(document.getElementById(`avg-${tk}`).value);
+                    const fx = stock.currency === 'KRW' ? 1 : exRate;
+                    if (qty > 0 && !stock.price) missingPrice.push(tk);
+                    alloc[tk] = qty * (stock.price || 0) * fx;
+                    cost[tk] = qty * avg * fx;
+                });
+            }
+
+            const totalAlloc = Object.values(alloc).reduce((a, b) => a + b, 0);
+            let gross = 0, net = 0;
+            const monthly = Array(12).fill(0);
+            selectedStocks.forEach(tk => {
+                const stock = stockDatabase.find(s => s.ticker === tk);
+                const g = alloc[tk] * stock.yield / 100;
+                const n = g * (1 - stock.tax);
+                gross += g; net += n;
+                const noPrice = missingPrice.includes(tk);
+                document.getElementById(`alloc-${tk}`).innerHTML = noPrice ? '<span class="text-amber-400">가격 미수신</span>' : won(alloc[tk]);
+                document.getElementById(`div-${tk}`).innerText = '세후 ' + won(n);
+                document.getElementById(`weight-${tk}`).innerText = totalAlloc > 0 ? (alloc[tk] / totalAlloc * 100).toFixed(0) + '%' : '-';
+                stock.pay.forEach(m => monthly[m - 1] += n / stock.pay.length);
+                if (currentMode === 'holdings') {
+                    const el = document.getElementById(`pnl-${tk}`);
+                    if (noPrice || !cost[tk]) {
+                        el.innerText = '-';
+                        el.className = 'text-slate-500';
+                    } else {
+                        const p = alloc[tk] - cost[tk];
+                        el.innerText = (p > 0 ? '+' : '') + man(p) + ` (${signed(p / cost[tk] * 100, 1)}%)`;
+                        el.className = upDownColor(p);
+                    }
+                }
+            });
+
+            if (currentMode !== 'ratio') document.getElementById('total-amount').value = formatNumber(Math.round(totalAlloc));
+
+            annualEl.innerText = won(gross);
+            netEl.innerText = won(net);
+            monthlyEl.innerText = won(net / 12);
+            yieldEl.innerText = (totalAlloc > 0 ? gross / totalAlloc * 100 : 0).toFixed(2) + '%';
+
+            // 내 보유 손익 (가격과 평단이 모두 있는 종목만)
+            let pnl = null, pnlPct = null;
+            document.getElementById('holdings-summary').classList.toggle('hidden', currentMode !== 'holdings');
+            if (currentMode === 'holdings') {
+                let ev = 0, cs = 0;
+                selectedStocks.forEach(tk => {
+                    if (!missingPrice.includes(tk) && cost[tk] > 0) { ev += alloc[tk]; cs += cost[tk]; }
+                });
+                if (cs > 0) { pnl = ev - cs; pnlPct = pnl / cs * 100; }
+                setHoldingsSummary(totalAlloc, cs, pnl, pnlPct);
+            }
+            portfolioView = { monthlyNet: net / 12, monthly, pnl, pnlPct };
+            renderCalendar();
+            renderBriefing();
+
+            if (gross > TAX_FREE_LIMIT) {
+                warnEl.innerHTML = `⚠️ 세전 배당이 연 2천만 원을 넘어요. 예금 이자 등 다른 금융소득과 합쳐 <b>금융소득종합과세</b> 대상이 될 수 있어, 실제 세금은 위 세후 금액보다 많을 수 있습니다.`;
+                warnEl.classList.remove('hidden');
+            } else if (gross > TAX_FREE_LIMIT * 0.8) {
+                warnEl.innerHTML = `ℹ️ 세전 배당이 연 2천만 원(금융소득종합과세 기준)에 가까워요. 예금 이자 등 다른 금융소득도 합산된다는 점을 확인하세요.`;
+                warnEl.classList.remove('hidden');
+            } else {
+                warnEl.classList.add('hidden');
+            }
+            saveState();
+        }
+
+        // ---------- 데이터 갱신 (요청 1번으로 전부 수신) ----------
+        async function refreshData(isAuto = false) {
+            const now = Date.now();
+            const statusText = document.getElementById('api-status');
+            const radarStatus = document.getElementById('radar-status');
+            const btn = document.getElementById('api-btn');
+
+            if (!isAuto && now - lastRefresh < REFRESH_COOLDOWN_MS) {
+                const wait = Math.ceil((REFRESH_COOLDOWN_MS - (now - lastRefresh)) / 1000);
+                statusText.innerText = `⏱️ ${wait}초 후 다시 갱신할 수 있어요`;
+                statusText.className = 'text-[9px] text-amber-400 font-bold';
+                return;
+            }
+            lastRefresh = now;
+            btn.disabled = true;
+            statusText.innerText = '데이터 갱신 중... ⏳';
+            statusText.className = 'text-[9px] text-emerald-400 font-bold loading-pulse';
+            radarStatus.innerText = '연동 중...';
+
+            const tickers = [...stockDatabase.map(s => s.tv), ...Object.values(MARKET_SYMBOLS)];
+            let received = 0;
+            try {
+                const res = await fetch('https://scanner.tradingview.com/global/scan', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        symbols: { tickers },
+                        columns: ['close', 'change', 'change_abs', 'dividends_yield', 'price_52_week_high', 'price_52_week_low', 'dps_common_stock_prim_issue_yoy_growth_fy']
+                    })
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                (data.data || []).forEach(item => {
+                    const [close, change, changeAbs, divYield, high52, low52, divGrowth] = item.d || [];
+                    if (close == null) return;
+                    received++;
+                    const mKey = Object.keys(MARKET_SYMBOLS).find(k => MARKET_SYMBOLS[k] === item.s);
+                    if (mKey) {
+                        market[mKey] = { price: close, changePct: change || 0, changeAbs: changeAbs || 0, high52, low52 };
+                        return;
+                    }
+                    const stock = stockDatabase.find(s => s.tv === item.s);
+                    if (!stock) return;
+                    Object.assign(stock, { price: close, changePct: change || 0, high52, low52, divGrowth: divGrowth ?? null, live: true });
+                    if (divYield != null) stock.yield = divYield;
+                    else if (stock.cycle === '없음') stock.yield = 0;
+                });
+            } catch (err) {
+                console.error('TradingView 수신 실패:', err);
+            }
+
+            // 환율이 비었으면 대체 API로 값만 채움 (등락률은 표시 안 함)
+            if (!market.USDKRW) {
+                try {
+                    const fx = await (await fetch('https://open.er-api.com/v6/latest/USD')).json();
+                    if (fx && fx.rates && fx.rates.KRW) {
+                        document.getElementById('exchange-rate').value = formatNumber(Math.round(fx.rates.KRW));
+                        if (fx.rates.JPY) document.getElementById('exchange-rate-jpy').value = (Math.round(fx.rates.KRW / fx.rates.JPY * 10000) / 100).toLocaleString('ko-KR');
+                    }
+                } catch (e) { console.warn('대체 환율 수신 실패:', e); }
+            } else {
+                document.getElementById('exchange-rate').value = (Math.round(market.USDKRW.price * 10) / 10).toLocaleString('ko-KR');
+                if (market.JPYKRW) document.getElementById('exchange-rate-jpy').value = (Math.round(market.JPYKRW.price * 10000) / 100).toLocaleString('ko-KR');
+            }
+
+            updateFxGauge();
+            renderStockPool();
+            renderRadar();
+            saveCurrentInputs();
+            renderSelectedSquad();
+            calculateDividend();
+
+            const time = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+            if (received > 0) { lastUpdated = time; renderBriefing(); }
+            if (received >= tickers.length) {
+                statusText.innerText = `🟢 ${time} 기준`;
+                statusText.className = 'text-[9px] text-blue-400 font-bold';
+                radarStatus.innerText = `${time} 기준`;
+            } else if (received > 0) {
+                statusText.innerText = `🟡 ${time} · 일부 누락 (${received}/${tickers.length})`;
+                statusText.className = 'text-[9px] text-amber-400 font-bold';
+                radarStatus.innerText = '일부 누락';
+            } else {
+                statusText.innerText = '🔴 시세 수신 실패 · 배당률은 내장값 사용 중';
+                statusText.className = 'text-[9px] text-red-400 font-bold bg-red-900/30 p-1 rounded';
+                radarStatus.innerText = '연동 오류';
+            }
+            btn.disabled = false;
+        }
+
+        // ---------- 홈 화면 앱 ----------
+        // 아이콘을 그려서 홈 화면 아이콘·manifest에 넣음 (파일 하나로 동작하도록)
+        function setupHomeScreenApp() {
+            const c = document.createElement('canvas');
+            c.width = c.height = 512;
+            const g = c.getContext('2d');
+            g.fillStyle = '#020617'; g.fillRect(0, 0, 512, 512);
+            [[96, 300], [186, 230], [276, 160], [366, 90]].forEach(([x, top]) => {
+                g.fillStyle = '#34d399'; g.fillRect(x, top, 60, 410 - top);
+            });
+            g.fillStyle = '#facc15'; g.fillRect(80, 426, 352, 18);
+            const png = c.toDataURL('image/png');
+            document.getElementById('fav-icon').href = png;
+            document.getElementById('apple-icon').href = png;
+            if (!/^https?:$/.test(location.protocol)) return; // 홈 화면 앱은 웹 주소(https)로 열 때만 가능
+            const start = location.href.split('#')[0];
+            const manifest = {
+                name: "TingCa's Dividend Radar", short_name: '배당레이더',
+                start_url: start, scope: start.replace(/[^/]*$/, ''), display: 'standalone',
+                background_color: '#020617', theme_color: '#020617',
+                icons: [{ src: png, sizes: '512x512', type: 'image/png', purpose: 'any' }]
+            };
+            document.getElementById('app-manifest').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+        }
+
+        // 앱을 다시 열었을 때 (다른 앱에 갔다 돌아옴) 5분 넘게 지났으면 자동 갱신
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible') return;
+            if (document.getElementById('main-dashboard').style.display !== 'block') return;
+            if (Date.now() - lastRefresh > 5 * 60 * 1000) refreshData(true);
+        });
+
+        // ---------- 시작 ----------
+        setupHomeScreenApp();
+        loadState();
+        renderStockPool();
+        renderRadar();
+        setMode(currentMode);
+        updateFxGauge();
+        checkExistingAuth();
+    </script>
+</body>
+</html>
